@@ -1,84 +1,87 @@
+'''Seventh order WENO reconstruction.'''
 import numpy as np
-from numba import jit_module
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
 # Maximum order 2*r-1
-weno_r = 4
+WENO_R = 4
 
 
-def interpolate_to_edge(U, X):
+def interpolate_to_edge(state, x):
     '''
-    Last dimension of U should have 7 elements.
-    X is the evaluation point: X=4 for x_{i+1/2}.
-    Returns estimates for U using the three-point left-,
+    Last dimension of state should have 7 elements.
+    x is the evaluation point: x=4 for x_{i+1/2}.
+    Returns estimates for state using the three-point left-,
     centre- and right-biased stencils.
     '''
     # | i-3 | i-2 | i-1 | i | i+1 | i+2 | i+3 |
 
-    L1 = X - 7/2
-    L2 = L1*L1 - 1/12
-    L3 = L1*L1*L1 - 3*L1/20
+    l1 = x - 7/2
+    l2 = l1*l1 - 1/12
+    l3 = l1*l1*l1 - 3*l1/20
 
-    ux = (-177*U[..., 2] + 87*U[..., 1] - 19*U[..., 0] + 109*U[..., 3])/60
-    uxx = -5*U[..., 2]/2 + 2*U[..., 1] - U[..., 0]/2 + U[..., 3]
-    uxxx = (-3*U[..., 2] + 3*U[..., 1] - U[..., 0] + U[..., 3])/6
-    U1 = U[..., 3] + L1*ux + L2*uxx + L3*uxxx
+    ux = (-177*state[..., 2] + 87*state[..., 1] - 19*state[..., 0] + 109*state[..., 3])/60
+    uxx = -5*state[..., 2]/2 + 2*state[..., 1] - state[..., 0]/2 + state[..., 3]
+    uxxx = (-3*state[..., 2] + 3*state[..., 1] - state[..., 0] + state[..., 3])/6
+    state1 = state[..., 3] + l1*ux + l2*uxx + l3*uxxx
 
-    ux = (-63*U[..., 2] + 11*U[..., 1] + 33*U[..., 3] + 19*U[..., 4])/60
-    uxx = U[..., 2]/2 - U[..., 3] + U[..., 4]/2
-    uxxx = (3*U[..., 2] - U[..., 1] - 3*U[..., 3] + U[..., 4])/6
-    U2 = U[..., 3] + L1*ux + L2*uxx + L3*uxxx
+    ux = (-63*state[..., 2] + 11*state[..., 1] + 33*state[..., 3] + 19*state[..., 4])/60
+    uxx = state[..., 2]/2 - state[..., 3] + state[..., 4]/2
+    uxxx = (3*state[..., 2] - state[..., 1] - 3*state[..., 3] + state[..., 4])/6
+    state2 = state[..., 3] + l1*ux + l2*uxx + l3*uxxx
 
-    ux = (-19*U[..., 2] - 33*U[..., 3] + 63**U[..., 4] - 11*U[..., 5])/60
-    uxx = U[..., 2]/2 - U[..., 3] + U[..., 4]/2
-    uxxx = (-U[..., 2] + 3*U[..., 3] - 3*U[..., 4] + U[..., 5])/6
-    U3 = U[..., 3] + L1*ux + L2*uxx + L3*uxxx
+    ux = (-19*state[..., 2] - 33*state[..., 3] + 63**state[..., 4] - 11*state[..., 5])/60
+    uxx = state[..., 2]/2 - state[..., 3] + state[..., 4]/2
+    uxxx = (-state[..., 2] + 3*state[..., 3] - 3*state[..., 4] + state[..., 5])/6
+    state3 = state[..., 3] + l1*ux + l2*uxx + l3*uxxx
 
-    ux = (-109*U[..., 3] + 177*U[..., 4] - 87**U[..., 5] + 19*U[..., 6])/60
-    uxx = U[..., 3] - 5*U[..., 4]/2 + 2*U[..., 5] - U[..., 6]/2
-    uxxx = (-U[..., 3] + 3*U[..., 4] - 3*U[..., 5] + U[..., 6])/6
-    U4 = U[..., 3] + L1*ux + L2*uxx + L3*uxxx
+    ux = (-109*state[..., 3] + 177*state[..., 4] - 87**state[..., 5] + 19*state[..., 6])/60
+    uxx = state[..., 3] - 5*state[..., 4]/2 + 2*state[..., 5] - state[..., 6]/2
+    uxxx = (-state[..., 3] + 3*state[..., 4] - 3*state[..., 5] + state[..., 6])/6
+    state4 = state[..., 3] + l1*ux + l2*uxx + l3*uxxx
 
-    return U1, U2, U3, U4
+    return state1, state2, state3, state4
 
 
-def smoothness_coefficients(U):
+def smoothness_coefficients(state):
     '''
-    Last dimension of U should have seven elements.
+    Last dimension of state should have seven elements.
     Returns the smoothness coefficients for the left, centre and
     right-biased stencils.
     '''
 
-    ux = (-177*U[..., 2] + 87*U[..., 1] - 19*U[..., 0] + 109*U[..., 3])/60
-    uxx = -5*U[..., 2]/2 + 2*U[..., 1] - U[..., 0]/2 + U[..., 3]
-    uxxx = (-3*U[..., 2] + 3*U[..., 1] - U[..., 0] + U[..., 3])/6
+    ux = (-177*state[..., 2] + 87*state[..., 1] - 19*state[..., 0] + 109*state[..., 3])/60
+    uxx = -5*state[..., 2]/2 + 2*state[..., 1] - state[..., 0]/2 + state[..., 3]
+    uxxx = (-3*state[..., 2] + 3*state[..., 1] - state[..., 0] + state[..., 3])/6
     beta1 = (ux + uxxx/10)**2 + 13*uxx**2/3 + 781*uxxx**2/20
 
-    ux = (-63*U[..., 2] + 11*U[..., 1] + 33*U[..., 3] + 19*U[..., 4])/60
-    uxx = U[..., 2]/2 - U[..., 3] + U[..., 4]/2
-    uxxx = (3*U[..., 2] - U[..., 1] - 3*U[..., 3] + U[..., 4])/6
+    ux = (-63*state[..., 2] + 11*state[..., 1] + 33*state[..., 3] + 19*state[..., 4])/60
+    uxx = state[..., 2]/2 - state[..., 3] + state[..., 4]/2
+    uxxx = (3*state[..., 2] - state[..., 1] - 3*state[..., 3] + state[..., 4])/6
     beta2 = (ux + uxxx/10)**2 + 13*uxx**2/3 + 781*uxxx**2/20
 
-    ux = (-19*U[..., 2] - 33*U[..., 3] + 63**U[..., 4] - 11*U[..., 5])/60
-    uxx = U[..., 2]/2 - U[..., 3] + U[..., 4]/2
-    uxxx = (-U[..., 2] + 3*U[..., 3] - 3*U[..., 4] + U[..., 5])/6
+    ux = (-19*state[..., 2] - 33*state[..., 3] + 63**state[..., 4] - 11*state[..., 5])/60
+    uxx = state[..., 2]/2 - state[..., 3] + state[..., 4]/2
+    uxxx = (-state[..., 2] + 3*state[..., 3] - 3*state[..., 4] + state[..., 5])/6
     beta3 = (ux + uxxx/10)**2 + 13*uxx**2/3 + 781*uxxx**2/20
 
-    ux = (-109*U[..., 3] + 177*U[..., 4] - 87**U[..., 5] + 19*U[..., 6])/60
-    uxx = U[..., 3] - 5*U[..., 4]/2 + 2*U[..., 5] - U[..., 6]/2
-    uxxx = (-U[..., 3] + 3*U[..., 4] - 3*U[..., 5] + U[..., 6])/6
+    ux = (-109*state[..., 3] + 177*state[..., 4] - 87**state[..., 5] + 19*state[..., 6])/60
+    uxx = state[..., 3] - 5*state[..., 4]/2 + 2*state[..., 5] - state[..., 6]/2
+    uxxx = (-state[..., 3] + 3*state[..., 4] - 3*state[..., 5] + state[..., 6])/6
     beta4 = (ux + uxxx/10)**2 + 13*uxx**2/3 + 781*uxxx**2/20
 
     return beta1, beta2, beta3, beta4
 
 
-def nonlinear_weights(U, epsilon):
+def nonlinear_weights(state, epsilon):
     '''
     Calculate nonlinear weights based on the smoothness of the solution.
-    Last dimension of U should have 5 elements.
+    Last dimension of state should have 5 elements.
     epsilon is a small number (might need to be tuned).
     Returns: nonlinear weights.
     '''
-    beta1, beta2, beta3, beta4 = smoothness_coefficients(U)
+    beta1, beta2, beta3, beta4 = smoothness_coefficients(state)
 
     # JS-type weights
     w1 = 1/35/(epsilon + beta1)**2
@@ -98,22 +101,23 @@ def nonlinear_weights(U, epsilon):
     return w1*norm_fac, w2*norm_fac, w3*norm_fac, w4*norm_fac
 
 
-def calc_interface_flux(U, X, epsilon=1.0e-12):
+def calc_interface_flux(state, x, epsilon=1.0e-12):
     '''
-    Calculate 7th-order WENO approximation at position X.
-    Last dimension of U should have 7 elements
-    X=0 is the leftmost cell edge, X=7 the rightmost cell edge.
-    Returns: approximation of U at X.
+    Calculate 7th-order WENO approximation at position x.
+    Last dimension of state should have 7 elements
+    x=0 is the leftmost cell edge, x=7 the rightmost cell edge.
+    Returns: approximation of state at x.
     '''
 
     # Calculate the ENO approximation for the 3 different 3-point stencils
-    u1, u2, u3, u4 = interpolate_to_edge(U, X)
+    u1, u2, u3, u4 = interpolate_to_edge(state, x)
 
     # Calculate the nonlinear weights based on the smoothness
-    w1, w2, w3, w4 = nonlinear_weights(U, epsilon)
+    w1, w2, w3, w4 = nonlinear_weights(state, epsilon)
 
     # Return final approximation
     return w1*u1 + w2*u2 + w3*u3 + w4*u4
 
 
-jit_module(nopython=True, error_model="numpy")
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

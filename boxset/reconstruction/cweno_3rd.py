@@ -1,92 +1,96 @@
+'''Third order centralized WENO.'''
 import numpy as np
-from numba import jit_module
+
+import boxset.user
+
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
 # Maximum order 2*r-1
-weno_r = 3
+WENO_R = 3
 
 # For CWENO, any symmetric combination will do.
-ideal_weights = np.asarray([3/16, 5/8, 3/16])
+IDEAL_WEIGHTS = np.asarray([3/16, 5/8, 3/16])
 
-
-def interpolate_to_edge(U, X):
+def interpolate_to_edge(state, x):
     '''
-    Last dimension of U should have 5 elements.
-    X is the evaluation point: X=3 for x_{i+1/2}.
-    Returns estimates for U using the three-point left-,
+    Last dimension of state should have 5 elements.
+    x is the evaluation point: x=3 for x_{i+1/2}.
+    Returns estimates for state using the three-point left-,
     centre- and right-biased stencils.
     '''
     # | i-2 | i-1 | i | i+1 | i+2 |
     # This is where we calculate PL, PC, PR
 
-    u = U[..., 1] - (U[..., 0] - 2*U[..., 1] + U[..., 2])/24
-    ux = 0.5*(U[..., 2] - U[..., 0])
-    uxx = U[..., 2] - 2*U[..., 1] + U[..., 0]
-    PL = u + ux*(X - 1.5) + 0.5*uxx*(X - 1.5)**2
+    u = state[..., 1] - (state[..., 0] - 2*state[..., 1] + state[..., 2])/24
+    ux = 0.5*(state[..., 2] - state[..., 0])
+    uxx = state[..., 2] - 2*state[..., 1] + state[..., 0]
+    state_left = u + ux*(x - 1.5) + 0.5*uxx*(x - 1.5)**2
 
-    u = U[..., 2] - (U[..., 1] - 2*U[..., 2] + U[..., 3])/24
-    ux = 0.5*(U[..., 3] - U[..., 1])
-    uxx = U[..., 3] - 2*U[..., 2] + U[..., 1]
-    PC = u + ux*(X - 2.5) + 0.5*uxx*(X - 2.5)**2
+    u = state[..., 2] - (state[..., 1] - 2*state[..., 2] + state[..., 3])/24
+    ux = 0.5*(state[..., 3] - state[..., 1])
+    uxx = state[..., 3] - 2*state[..., 2] + state[..., 1]
+    state_centre = u + ux*(x - 2.5) + 0.5*uxx*(x - 2.5)**2
 
-    u = U[..., 3] - (U[..., 2] - 2*U[..., 3] + U[..., 4])/24
-    ux = 0.5*(U[..., 4] - U[..., 2])
-    uxx = U[..., 4] - 2*U[..., 3] + U[..., 2]
-    PR = u + ux*(X - 3.5) + 0.5*uxx*(X - 3.5)**2
+    u = state[..., 3] - (state[..., 2] - 2*state[..., 3] + state[..., 4])/24
+    ux = 0.5*(state[..., 4] - state[..., 2])
+    uxx = state[..., 4] - 2*state[..., 3] + state[..., 2]
+    state_right = u + ux*(x - 3.5) + 0.5*uxx*(x - 3.5)**2
 
-    return PL, PC, PR
+    return state_left, state_centre, state_right
 
 
-def smoothness_coefficients(U):
+def smoothness_coefficients(state):
     '''
-    Last dimension of U should have five elements.
+    Last dimension of state should have five elements.
     Returns the smoothness coefficients for the left,
     centre and right-biased stencils.
     '''
-    betaL = 13*(U[..., 0] - 2*U[..., 1] + U[..., 2])**2/12 + \
-        0.25*(U[..., 0] - 4*U[..., 1] + 3*U[..., 2])**2
-    betaC = 13*(U[..., 1] - 2*U[..., 2] + U[..., 3])**2/12 + \
-        0.25*(U[..., 1] - U[..., 3])**2
-    betaR = 13*(U[..., 2] - 2*U[..., 3] + U[..., 4])**2/12 + \
-        0.25*(3*U[..., 2] - 4*U[..., 3] + U[..., 4])**2
+    beta_left = 13*(state[..., 0] - 2*state[..., 1] + state[..., 2])**2/12 + \
+        0.25*(state[..., 0] - 4*state[..., 1] + 3*state[..., 2])**2
+    beta_centre = 13*(state[..., 1] - 2*state[..., 2] + state[..., 3])**2/12 + \
+        0.25*(state[..., 1] - state[..., 3])**2
+    beta_right = 13*(state[..., 2] - 2*state[..., 3] + state[..., 4])**2/12 + \
+        0.25*(3*state[..., 2] - 4*state[..., 3] + state[..., 4])**2
 
-    return betaL, betaC, betaR
+    return beta_left, beta_centre, beta_right
 
 
-def nonlinear_weights(U, epsilon):
+def nonlinear_weights(state, epsilon):
     '''
     Calculate nonlinear weights based on the smoothness of the solution.
-    Last dimension of U should have 5 elements.
+    Last dimension of state should have 5 elements.
     epsilon is a small number (might need to be tuned).
     Returns: nonlinear weights.
     '''
-    betaL, betaC, betaR = smoothness_coefficients(U)
+    beta_left, beta_centre, beta_right = smoothness_coefficients(state)
 
     # JS-type weights
-    wL = ideal_weights[0]/(epsilon + betaL)**2
-    wC = ideal_weights[1]/(epsilon + betaC)**2
-    wR = ideal_weights[2]/(epsilon + betaR)**2
+    w_left = IDEAL_WEIGHTS[0]/(epsilon + beta_left)**2
+    w_centre = IDEAL_WEIGHTS[1]/(epsilon + beta_centre)**2
+    w_right = IDEAL_WEIGHTS[2]/(epsilon + beta_right)**2
 
-    norm_fac = 1.0/(wL + wC + wR)
+    norm_fac = 1.0/(w_left + w_centre + w_right)
 
-    return wL*norm_fac, wC*norm_fac, wR*norm_fac
+    return w_left*norm_fac, w_centre*norm_fac, w_right*norm_fac
 
 
-def calc_interface_flux(U, X, epsilon=1.0e-12):
+def calc_interface_flux(state, x, epsilon=1.0e-12):
     '''
-    Calculate 3rd-order CWENO approximation at position X.
-    Last dimension of U should have 5 elements
-    X=0 is the leftmost cell edge, X=5 the rightmost cell edge.
-    Returns: approximation of U at X.
+    Calculate 3rd-order CWENO approximation at position x.
+    Last dimension of state should have 5 elements
+    x=0 is the leftmost cell edge, x=5 the rightmost cell edge.
+    Returns: approximation of state at x.
     '''
 
     # Calculate the ENO approximation for the 3 different 3-point stencils
-    uL, uC, uR = interpolate_to_edge(U, X)
+    state_left, state_centre, state_right = interpolate_to_edge(state, x)
 
     # Calculate the nonlinear weights based on the smoothness
-    wL, wC, wR = nonlinear_weights(U, epsilon)
+    weight_left, weight_centre, weight_right = nonlinear_weights(state, epsilon)
 
     # Return final approximation
-    return wL*uL + wC*uC + wR*uR
+    return weight_left*state_left + weight_centre*state_centre + weight_right*state_right
 
-
-jit_module(nopython=True, error_model="numpy")
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

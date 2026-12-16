@@ -1,12 +1,19 @@
-from numba import jit
+'''First order time stepper (Euler).'''
 
-rk_cfl = 1.0
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
-@jit
-def time_stepper(U, coords, time, dt, rhs, n_ghost, boundary_conditions,
-                 cpu_grid, safety_factor, periodic_flags, user_source_func):
+
+RK_CFL = 1.0
+
+def time_stepper(state, coords, time, dt, rhs, n_ghost,
+                 cpu_grid, safety_factor, periodic_flags, config_claw):
     '''
     Euler time step
     '''
-    return U + dt*rhs(U, coords, time, n_ghost, boundary_conditions,
-                      cpu_grid, safety_factor*dt, periodic_flags, user_source_func)
+    return state + dt*rhs(state, coords, time, n_ghost,
+                          cpu_grid, safety_factor*dt, periodic_flags, config_claw)
+
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

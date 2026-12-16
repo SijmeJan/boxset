@@ -1,8 +1,14 @@
+'''Add Kolmogorov noise to state.'''
 import numpy as np
-from numba import jit_module
+
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
+
 
 
 def add_kolmogorov_noise(state, coords, amplitude, global_dims, rng):
+    '''Add Kolmogorov noise to state.'''
     max_k = []
     for dim in range(0, len(coords)):
         max_k.append(int((global_dims[dim])/2))
@@ -17,13 +23,13 @@ def add_kolmogorov_noise(state, coords, amplitude, global_dims, rng):
             for kz in range(1, max_k[2]):
                 k = np.sqrt(kx*kx + ky*ky + kz*kz)
 
-                E = amplitude*k**(-5/3)
+                energy = amplitude*k**(-5/3)
                 theta_1 = rng.uniform(low=-np.pi, high=np.pi)
                 theta_2 = rng.uniform(low=-np.pi, high=np.pi)
                 phi = rng.uniform(low=0, high=2*np.pi)
 
-                alpha = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
-                beta = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
+                alpha = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
+                beta = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
 
                 hatvx= (alpha*k*ky + beta*kx*kz)/(k*np.sqrt(kx*kx + ky*ky) + 1.0e-30)
                 hatvy= (beta*ky*kz - alpha*k*kx)/(k*np.sqrt(kx*kx + ky*ky) + 1.0e-30)
@@ -45,13 +51,13 @@ def add_kolmogorov_noise(state, coords, amplitude, global_dims, rng):
         for ky in range(1, max_k[1]):
             k = np.sqrt(kx*kx + ky*ky)
 
-            E = amplitude*k**(-5/3)
+            energy = amplitude*k**(-5/3)
             theta_1 = rng.uniform(low=-np.pi, high=np.pi)
             theta_2 = rng.uniform(low=-np.pi, high=np.pi)
             phi = rng.uniform(low=0, high=2*np.pi)
 
-            alpha = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
-            beta = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
+            alpha = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
+            beta = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
 
             hatvx= alpha*k*ky/(k*np.sqrt(kx*kx + ky*ky) + 1.0e-30)
             hatvy= -alpha*k*kx/(k*np.sqrt(kx*kx + ky*ky) + 1.0e-30)
@@ -69,13 +75,13 @@ def add_kolmogorov_noise(state, coords, amplitude, global_dims, rng):
     for kx in range(1, max_k[0]):
         k = np.sqrt(kx*kx)
 
-        E = amplitude*k**(-5/3)
+        energy = amplitude*k**(-5/3)
         theta_1 = rng.uniform(low=-np.pi, high=np.pi)
         theta_2 = rng.uniform(low=-np.pi, high=np.pi)
         phi = rng.uniform(low=0, high=2*np.pi)
 
-        alpha = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
-        beta = np.sqrt(0.5*E*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
+        alpha = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_1)*np.cos(phi)
+        beta = np.sqrt(0.5*energy*k**(-2)/np.pi)*np.exp(1j*theta_2)*np.sin(phi)
 
         hatvx= 0.0
         hatvy= -alpha*k*kx/(k*np.sqrt(kx*kx) + 1.0e-30)
@@ -91,4 +97,5 @@ def add_kolmogorov_noise(state, coords, amplitude, global_dims, rng):
 
     return state
 
-jit_module(nopython=True, error_model="numpy")
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

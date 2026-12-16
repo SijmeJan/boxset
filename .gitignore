@@ -8,5 +8,7 @@ boxset/timesteppers/__pycache__/
 boxset/remap/__pycache__/
 boxset/utils/__pycache__/
 examples/__pycache__/
+boxset/conservation_laws/shearing_box/__pycache__/
+boxset/mpi/__pycache__/
 .numba_config.yaml
 local_vis/

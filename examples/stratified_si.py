@@ -55,10 +55,8 @@ jit_module(nopython=True, error_model="numpy")
 
 def initial_conditions(coords, config):
     n_eq = 8
-    #pressure_parameter = 0.05
-    #metallicity = 0.01
-    #stokes = 1.0
     noise_level = 0.01
+    eta = pressure_parameter
 
     h = 0.5*noise_level
     l = -0.5*noise_level
@@ -68,21 +66,31 @@ def initial_conditions(coords, config):
     z = coords[-1]
     U = np.zeros((n_eq, len(coords[0]), len(coords[1])))
 
+    mu = 2*metallicity*np.exp(-z*z/eta**2)/eta*np.exp(0.5*z*z);
+    J0 = mu/(1 + stokes*stokes);
+    J1 = mu*stokes/(1 + stokes*stokes);
+    denom = (1+J0)*(1+J0) + J1*J1
     for i in range(0, len(z)):
         U[0, ..., i] = np.exp(-0.5*z[i]*z[i])
     U[1,:,:] = U[0,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
-    U[2,:,:] = U[0,:,:]*(-pressure_parameter + \
-      rng.uniform(low=l, high=h, size=np.shape(U[1,:,:])))
+    U[2,:,:] = U[0,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
     U[3,:,:] = U[0,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
 
     for i in range(0, len(z)):
-        U[4, ..., i] = \
-          2*metallicity*np.exp(-2.0*z[i]*z[i]/pressure_parameter**2)/pressure_parameter
-    U[5,:,:] = U[4,:,:]*(-2*stokes*pressure_parameter/(1 + stokes**2) + \
-      rng.uniform(low=l, high=h, size=np.shape(U[1,:,:])))
-    U[6,:,:] = U[4,:,:]*(-pressure_parameter/(1 + stokes**2) + \
-      rng.uniform(low=l, high=h, size=np.shape(U[1,:,:])))
+        U[1, ...,i] += U[0, ..., i]*2*eta*J1[i]/denom[i]
+        U[2, ...,i] -= U[0, ..., i]*eta*(1 + J0[i])/denom[i]
+
+
+    for i in range(0, len(z)):
+        U[4, ..., i] = 2*metallicity*np.exp(-2.0*z[i]*z[i]/eta**2)/eta
+    U[5,:,:] = U[4,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
+    U[6,:,:] = U[4,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
     U[7,:,:] = U[4,:,:]*rng.uniform(low=l, high=h, size=np.shape(U[1,:,:]))
+
+    for i in range(0, len(z)):
+        U[5,:,i] += \
+          U[4,:,i]*2*eta*(J1[i]-stokes*(1+J0[i]))/denom/(1+stokes*stokes)
+        U[6,:,i] -= U[4,:,i]*eta*(1+J0[i]+stokes*J1[i])/denom/(1+stokes*stokes)
 
     return U
 

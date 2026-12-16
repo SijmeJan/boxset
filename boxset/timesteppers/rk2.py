@@ -1,15 +1,22 @@
-from numba import jit
+'''Second order time stepper (RK2 SSP)'''
 
-rk_cfl = 1.0
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
-@jit
-def time_stepper(U, coords, time, dt, rhs, n_ghost, boundary_conditions,
-                 cpu_grid, safety_factor, periodic_flags, user_source_func):
+
+RK_CFL = 1.0
+
+def time_stepper(state, coords, time, dt, rhs, n_ghost,
+                 cpu_grid, safety_factor, periodic_flags, config_claw):
     '''
     SSP RK2 integrator
     '''
-    U1 = U + dt*rhs(U, coords, time, n_ghost, boundary_conditions,
-                    cpu_grid, safety_factor*dt, periodic_flags, user_source_func)
-    return 0.5*U + 0.5*U1 + \
-        0.5*dt*rhs(U1, coords, time + dt, n_ghost, boundary_conditions,
-                   cpu_grid, safety_factor*dt, periodic_flags, user_source_func)
+    state_1 = state + dt*rhs(state, coords, time, n_ghost,
+                        cpu_grid, safety_factor*dt, periodic_flags, config_claw)
+    return 0.5*state + 0.5*state_1 + \
+        0.5*dt*rhs(state_1, coords, time + dt, n_ghost,
+                   cpu_grid, safety_factor*dt, periodic_flags, config_claw)
+
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

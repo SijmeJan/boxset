@@ -1,78 +1,80 @@
+'''Third order WENO reconstruction.'''
 import numpy as np
-from numba import jit_module
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
 # Maximum order 2*r-1
-weno_r = 2
+WENO_R = 2
 
-
-def interpolate_to_edge(U, X):
+def interpolate_to_edge(state, x):
     '''
-    Last dimension of U should have 3 elements. X is the evaluation point:
-    X=2 for x_{i+1/2}.
-    Returns estimates for U using the left- and right-biased stencils.
+    Last dimension of state should have 3 elements. x is the evaluation point:
+    x=2 for x_{i+1/2}.
+    Returns estimates for state using the left- and right-biased stencils.
     '''
 
-    UL = U[..., 1] + U[..., 1]*(X - 1.5) - U[..., 0]*(X - 1.5)
-    UR = U[..., 1] + U[..., 2]*(X - 1.5) - U[..., 1]*(X - 1.5)
+    state_left = state[..., 1] + state[..., 1]*(x - 1.5) - state[..., 0]*(x - 1.5)
+    state_right = state[..., 1] + state[..., 2]*(x - 1.5) - state[..., 1]*(x - 1.5)
 
-    return UL, UR
+    return state_left, state_right
 
 
-def smoothness_coefficients(U):
+def smoothness_coefficients(state):
     '''
-    Last dimension of U should have 3 elements.
+    Last dimension of state should have 3 elements.
     Returns smoothness coefficients for the left and right-biased stencils.
     '''
 
-    betaL = (U[..., 0] - U[..., 1])**2
-    betaR = (U[..., 2] - U[..., 1])**2
+    beta_left = (state[..., 0] - state[..., 1])**2
+    beta_right = (state[..., 2] - state[..., 1])**2
 
-    return betaL, betaR
+    return beta_left, beta_right
 
 
-def nonlinear_weights(U, epsilon):
+def nonlinear_weights(state, epsilon):
     '''
     Calculate nonlinear weights based on the smoothness of the solution.
-    Last dimension of U should have 5 elements.
+    Last dimension of state should have 5 elements.
     epsilon is a small number (might need to be tuned).
     Returns: nonlinear weights.
     '''
-    betaL, betaR = smoothness_coefficients(U)
+    beta_left, beta_right = smoothness_coefficients(state)
 
     # JS-type weights
-    wL = (1/(epsilon + betaL)**2)/3
-    wR = (2/(epsilon + betaR)**2)/3
+    w_left = (1/(epsilon + beta_left)**2)/3
+    w_right = (2/(epsilon + beta_right)**2)/3
 
     # Z-type weights
-    tau = np.abs(betaL - betaR)
-    wL = wL*((epsilon + betaL)**2 + tau**2)
-    wR = wR*((epsilon + betaR)**2 + tau**2)
+    tau = np.abs(beta_left - beta_right)
+    w_left = w_left*((epsilon + beta_left)**2 + tau**2)
+    w_right = w_right*((epsilon + beta_right)**2 + tau**2)
 
     # Alternative (better near critical points)
-    # wL = (1 + tau/(betaL + epsilon)**(0.75))/3
-    # wR = 2*(1 + tau/(betaR + epsilon)**(0.75))/3
+    # w_left = (1 + tau/(beta_left + epsilon)**(0.75))/3
+    # w_right = 2*(1 + tau/(beta_right + epsilon)**(0.75))/3
 
-    norm_fac = 1.0/(wL + wR)
+    norm_fac = 1.0/(w_left + w_right)
 
-    return wL*norm_fac, wR*norm_fac
+    return w_left*norm_fac, w_right*norm_fac
 
 
-def calc_interface_flux(U, X, epsilon=1.0e-12):
+def calc_interface_flux(state, x, epsilon=1.0e-12):
     '''
-    Calculate 3rd-order WENO approximation at position X.
-    Last dimension of U should have 3 elements
-    X=0 is the leftmost cell edge, X=3 the rightmost cell edge.
-    Returns: approximation of U at X.
+    Calculate 3rd-order WENO approximation at position x.
+    Last dimension of state should have 3 elements
+    x=0 is the leftmost cell edge, x=3 the rightmost cell edge.
+    Returns: approximation of state at x.
     '''
 
     # Calculate the ENO approximation for the 2 different 2-point stencils
-    uL, uR = interpolate_to_edge(U, X)
+    u_left, u_right = interpolate_to_edge(state, x)
 
     # Calculate the nonlinear weights based on the smoothness
-    wL, wR = nonlinear_weights(U, epsilon)
+    w_left, w_right = nonlinear_weights(state, epsilon)
 
     # Return final approximation
-    return wL*uL + wR*uR
+    return w_left*u_left + w_right*u_right
 
-
-jit_module(nopython=True, error_model="numpy")
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

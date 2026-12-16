@@ -1,13 +1,35 @@
-import numpy as np
-#from mpi4py import MPI
-import numba_mpi
-from numba import jit_module
+'''Timeloop function to evolve state in between data dumps.
 
-from .timesteppers.rk3 import time_stepper, rk_cfl
+TODO: user functions at start and end of time step
+TODO: numba requires everything to be compiled
+'''
+import numpy as np
+
+import boxset.user
+
+if boxset.user.use_mpi is True:
+    if boxset.user.use_numba is True:
+        from mpi4py import MPI
+        import numba_mpi
+    else:
+        from mpi4py import MPI
+if boxset.user.use_numba is True:
+    from numba import jit_module
+
+
+if boxset.user.timestepper == 'euler':
+    from .timesteppers.euler import time_stepper, RK_CFL
+if boxset.user.timestepper == 'rk2':
+    from .timesteppers.rk2 import time_stepper, RK_CFL
+if boxset.user.timestepper == 'rk3':
+    from .timesteppers.rk3 import time_stepper, RK_CFL
+if boxset.user.timestepper == 'rk4':
+    from .timesteppers.rk4 import time_stepper, RK_CFL
+
 from .rhs import calculate_rhs, calc_time_step
 
 def timeloop(state, coords, start_time, end_time, courant_number, n_ghost,
-             boundary_conditions, cpu_grid, safety_factor, periodic_flags, user_source_func):
+             cpu_grid, safety_factor, periodic_flags, config_claw):
     '''
     Evolve the state from start_time to end_time.
 
@@ -34,19 +56,24 @@ def timeloop(state, coords, start_time, end_time, courant_number, n_ghost,
     # Loop until end_time reached
     t = start_time
     while t < end_time:
+        # User-supplied function to perform at start of time step
+        #ret_user = user_start_of_timestep(state, coords, t, n_ghost)
+
         # Calculate maximum allowed time step
-        dt_local = (courant_number*rk_cfl/len(coords)) * \
-            calc_time_step(state, coords, t, n_ghost, boundary_conditions)
+        dt_local = (courant_number*RK_CFL/len(coords)) * \
+            calc_time_step(state, coords, t, n_ghost, config_claw)
 
         # MPI: calculate minimum time step
         dt_local = np.asarray([dt_local])
         dt = dt_local.copy()
 
-        #MPI.COMM_WORLD.Allreduce([dt_local, MPI.DOUBLE],
-        #                         [dt, MPI.DOUBLE], op=MPI.MIN)
-        numba_mpi.allreduce(dt_local, dt, numba_mpi.Operator.MIN)
+        if boxset.user.use_mpi is True:
+            if boxset.user.use_numba is True:
+                numba_mpi.allreduce(dt_local, dt, numba_mpi.Operator.MIN)
+            else:
+                MPI.COMM_WORLD.Allreduce([dt_local, MPI.DOUBLE],
+                                         [dt, MPI.DOUBLE], op=MPI.MIN)
         dt = dt[0]
-
 
         # End exactly on end_time
         if t + dt > end_time:
@@ -54,13 +81,24 @@ def timeloop(state, coords, start_time, end_time, courant_number, n_ghost,
 
         # Do one time step
         state = time_stepper(state, coords, t, dt, calculate_rhs, n_ghost,
-                             boundary_conditions, cpu_grid, safety_factor, periodic_flags, user_source_func)
+                             cpu_grid, safety_factor, periodic_flags, config_claw)
 
-        if numba_mpi.rank() == 0:
-            #if MPI.COMM_WORLD.Get_rank() == 0:
+        # User function to perform at end of timestep
+        #ret_user = user_end_of_timestep(state, coords, t, n_ghost, ret_user)
+
+        print_flag = True
+        if boxset.user.use_mpi is True:
+            if boxset.user.use_numba is True:
+                if numba_mpi.rank() != 0:
+                    print_flag = False
+            else:
+                if MPI.COMM_WORLD.Get_rank() != 0:
+                    print_flag = False
+        if print_flag is True:
             print('t = ', t, 'dt = ', dt)
         t = t + dt
 
     return state
 
-jit_module(nopython=True, error_model="numpy")
+#if boxset.user.use_numba is True:
+#    jit_module(nopython=True, error_model="numpy")

@@ -1,36 +1,42 @@
-from numba import jit
+'''Fourth order time stepper (RK4 SSP)'''
+
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
+
 
 # Theoretically, this could be 6
-rk_cfl = 3.0
+RK_CFL = 3.0
 
-@jit
-def time_stepper(U, coords, time, dt, rhs, n_ghost, boundary_conditions,
-                 cpu_grid, safety_factor, periodic_flags, user_source_func):
+def time_stepper(state, coords, time, dt, rhs, n_ghost,
+                 cpu_grid, safety_factor, periodic_flags, config_claw):
     '''
     4th order, 10 stage SSP RK4 integrator
     '''
-    U1 = U + dt*rhs(U, coords, time, n_ghost, boundary_conditions,
-                    cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U2 = U1 + dt*rhs(U1, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U3 = U2 + dt*rhs(U2, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U4 = U3 + dt*rhs(U3, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U5 = 3*U/5 + 2*(U4 + dt*rhs(U4, coords, time, n_ghost, boundary_conditions,
-                                cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6)/5
-    U6 = U5 + dt*rhs(U5, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U7 = U6 + dt*rhs(U6, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U8 = U7 + dt*rhs(U7, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
-    U9 = U8 + dt*rhs(U8, coords, time, n_ghost, boundary_conditions,
-                     cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6
+    state_1 = state + dt*rhs(state, coords, time, n_ghost,
+                    cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_2 = state_1 + dt*rhs(state_1, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_3 = state_2 + dt*rhs(state_2, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_4 = state_3 + dt*rhs(state_3, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_5 = 3*state/5 + 2*(state_4 + dt*rhs(state_4, coords, time, n_ghost,
+                                cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6)/5
+    state_6 = state_5 + dt*rhs(state_5, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_7 = state_6 + dt*rhs(state_6, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_8 = state_7 + dt*rhs(state_7, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
+    state_9 = state_8 + dt*rhs(state_8, coords, time, n_ghost,
+                     cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6
 
-    return U/25 + 9*(U4 + dt*rhs(U4, coords, time, n_ghost,
-                                 boundary_conditions,
+    return state/25 + 9*(state_4 + dt*rhs(state_4, coords, time, n_ghost,
                                  cpu_grid, safety_factor*dt,
-                                 periodic_flags, user_source_func)/6)/25 + \
-        3*(U9 + dt*rhs(U9, coords, time, n_ghost, boundary_conditions,
-                       cpu_grid, safety_factor*dt, periodic_flags, user_source_func)/6)/5
+                                 periodic_flags, config_claw)/6)/25 + \
+        3*(state_9 + dt*rhs(state_9, coords, time, n_ghost,
+                       cpu_grid, safety_factor*dt, periodic_flags, config_claw)/6)/5
+
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")

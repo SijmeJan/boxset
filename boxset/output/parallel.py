@@ -1,10 +1,14 @@
+'''Parallel I/O
+
+TODO: make mpi optional
+'''
 import numpy as np
 from mpi4py import MPI
 
 
 def save_dump(time, state, save_index, save_path,
               pos, global_dims, n_ghost):
-    '''Save current time and state in npz file'''
+    '''Save current time and state in binary file'''
 
     # Strip off ghost cells
     state_shape = np.shape(state)
@@ -31,7 +35,7 @@ def save_dump(time, state, save_index, save_path,
     comm = MPI.COMM_WORLD
     amode = MPI.MODE_WRONLY | MPI.MODE_CREATE
     fh = MPI.File.Open(comm,
-                       save_path + 'dump{}.dat'.format(save_index),
+                       save_path + f'dump{save_index}.dat',
                        amode)
     if comm.Get_rank() == 0:
         fh.Write(np.asarray([time]))
@@ -41,7 +45,6 @@ def save_dump(time, state, save_index, save_path,
     subarr.Free()
     fh.Close()
 
-    return
 
 
 def restore_from_dump(state, restore_index, restore_path,
@@ -69,11 +72,13 @@ def restore_from_dump(state, restore_index, restore_path,
                                         pos_in_global_state)
     subarr.Commit()
 
+    print('Restoring from ', restore_path + f'dump{restore_index}.dat')
+
     # Open file and read everything
     comm = MPI.COMM_WORLD
     amode = MPI.MODE_RDONLY
     fh = MPI.File.Open(comm,
-                       restore_path + 'dump{}.dat'.format(restore_index),
+                       restore_path + f'dump{restore_index}.dat',
                        amode)
     t = np.asarray([0.0])
     if comm.Get_rank() == 0:
@@ -90,6 +95,6 @@ def restore_from_dump(state, restore_index, restore_path,
 
     if comm.Get_rank() == 0:
         print('Restoring from ' + restore_path +
-              'dump{}.dat'.format(restore_index))
+              f'dump{restore_index}.dat')
 
     return t[0], state

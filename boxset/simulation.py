@@ -1,65 +1,81 @@
+'''Defines the simulation() function that is called to run a simulation.
+'''
+
+import boxset.user
+
 import configparser
 import numpy as np
-from mpi4py import MPI
+
+if boxset.user.use_mpi is True:
+    from mpi4py import MPI
+    from .output.parallel import save_dump, restore_from_dump
+else:
+    from .output.basic import save_dump, restore_from_dump
+if boxset.user.use_numba is True:
+    from numba.core import types
+    from numba.typed import Dict
+
 
 from .timeloop import timeloop
 from .coords import create_coordinates
-from .output.parallel import save_dump, restore_from_dump
-from .domain_decomposition import get_cpu_grid
-from .remap.remap_dummy import remap
+from .mpi.domain_decomposition import get_cpu_grid
+
+if boxset.user.remap is True:
+    from .remap_sbox import remap
 
 def read_config_file(configuration_file):
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
+    '''Read configuration file.
+
+    Parameters:
+
+    configuration_file: name of INI file with grid size etc.
+
+    Returns:
+
+    configparser object
+    '''
+
+    if boxset.user.use_mpi is True:
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
+    else:
+        comm = None
+        rank = 0
 
     # Read from ini file. Rank 0 reads, then broadcasts to everyone.
     config = []
     if rank == 0:
         config = configparser.ConfigParser()
         config.read(configuration_file)
-    config = comm.bcast(config, root=0)
+    if boxset.user.use_mpi is True:
+        config = comm.bcast(config, root=0)
 
     return config
 
 
-def simulation(configuration_file, initial_conditions, boundary_conditions, user_source_func,
-               restore_index=-1):
+def simulation(configuration_file, restore_index=-1):
     '''Run simulation based on configuration file, and functions for
     setting initial and boundary conditions.
 
     Parameters:
 
     configuration_file: name of INI file with grid size etc.
-    initial_conditions: function to set initial contitions.
-    Must accept a singe argument, which is a list of coordinates. Should
-    return a valid state.
-    boundary conditions: function to set boundary conditions. Should accept 4
-    arguments, state, a list of coordinates, the current dimension, and the
-    number of ghost cells.
-    user_source_func: user-defined source terms
     restore_index: dump number to restore from. Defaults to -1, in which
     case a simulation will start from initial conditions.
     '''
 
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
 
     # Read from ini file. Rank 0 reads, then broadcasts to everyone.
     config = read_config_file(configuration_file)
-    #config = []
-    #if rank == 0:
-    #    config = configparser.ConfigParser()
-    #    config.read(configuration_file)
-    #config = comm.bcast(config, root=0)
 
     # Spatial coordinate list
     coords, pos, global_dims, periodic_flags = create_coordinates(config)
 
     # CPU grid
-    cpu_grid, my_pos = get_cpu_grid(global_dims)
+    cpu_grid = get_cpu_grid(global_dims)[0]
 
     # Set initial conditions
-    state = initial_conditions(coords, config)
+    state = boxset.user.initial_conditions(coords, config)
 
     # Get parameters from config dictionary
     start_time = np.float64(config['Time']['start_time'])
@@ -85,26 +101,40 @@ def simulation(configuration_file, initial_conditions, boundary_conditions, user
                   pos, global_dims, n_ghost)
         save_index = save_index + 1
 
+    # Build typed dictionary for claw configuration
+    if boxset.user.use_numba is True:
+        # The Dict.empty() constructs a typed dictionary.
+        # The key and value typed must be explicitly declared.
+        config_claw = Dict.empty(key_type=types.unicode_type, value_type=types.float64)
+    else:
+        config_claw = dict()
+
+    for x, y in config['Claw'].items():
+        config_claw[x] = np.float64(y)
+
     while t < end_time:
         t_stop = t + dump_dt
         # Make sure to end exactly on end_time
-        if t_stop > end_time:
-            t_stop = end_time
+        t_stop = min(t_stop, end_time)
 
         # Evolve until next dump
         state = timeloop(state, coords, t, t_stop, cfl, n_ghost,
-                         boundary_conditions, cpu_grid, safety_factor, periodic_flags, user_source_func)
+                         cpu_grid, safety_factor, periodic_flags, config_claw)
         t = t_stop
 
         # Remap
-        state = remap(state, coords, dump_dt, cpu_grid, n_ghost, periodic_flags)
+        if boxset.user.remap is True:
+            state = remap(state, coords, dump_dt, cpu_grid, n_ghost, periodic_flags)
 
         # Data dump
         save_dump(t, state, save_index, config['Output']['direc'], pos,
                   global_dims, n_ghost)
         save_index = save_index + 1
 
-        if comm.Get_rank() == 0:
+        if boxset.user.use_mpi is True:
+            comm = MPI.COMM_WORLD
+            if comm.Get_rank() == 0:
+                print('Dump at t = ', t)
+            comm.barrier()
+        else:
             print('Dump at t = ', t)
-
-        comm.barrier()

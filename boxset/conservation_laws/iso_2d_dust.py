@@ -1,13 +1,12 @@
+'''Isothermal gas + dust fluid with Epstein drag (explicit).'''
 import numpy as np
-from numba import jit_module
+import boxset.user
+if boxset.user.use_numba is True:
+    from numba import jit_module
 
-sound_speed = 1.0
-sound_speed_dust = 0.0
-stokes = 1.0
-pressure_parameter = 0.05
-metallicity = 0.01
 
-def _primitive_variables(conserved_variables):
+def _primitive_variables(conserved_variables, config_claw):
+    '''Calculate primitive variavles from conservative variables'''
     prim = np.zeros_like(conserved_variables)
     prim[0] = conserved_variables[0]
     prim[1] = conserved_variables[1]/prim[0]
@@ -21,8 +20,11 @@ def _primitive_variables(conserved_variables):
     return prim
 
 
-def _flux_from_state_x(state_vector):
-    prim = _primitive_variables(state_vector)
+def _flux_from_state_x(state_vector, config_claw):
+    '''Calculate flux from state (first direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = np.float64(config_claw['sound_speed'])
+    sound_speed_dust = np.float64(config_claw['sound_speed_dust'])
 
     flx = np.zeros_like(state_vector)
     flx[0] = state_vector[1]
@@ -37,8 +39,11 @@ def _flux_from_state_x(state_vector):
     return flx
 
 
-def _flux_from_state_y(state_vector):
-    prim = _primitive_variables(state_vector)
+def _flux_from_state_y(state_vector, config_claw):
+    '''Calculate flux from state (second direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = np.float64(config_claw['sound_speed'])
+    sound_speed_dust = np.float64(config_claw['sound_speed_dust'])
 
     flx = np.zeros_like(state_vector)
     flx[0] = state_vector[2]
@@ -53,8 +58,11 @@ def _flux_from_state_y(state_vector):
     return flx
 
 
-def _flux_from_state_z(state_vector):
-    prim = _primitive_variables(state_vector)
+def _flux_from_state_z(state_vector, config_claw):
+    '''Calculate flux from state (third direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = np.float64(config_claw['sound_speed'])
+    sound_speed_dust = np.float64(config_claw['sound_speed_dust'])
 
     flx = np.zeros_like(state_vector)
     flx[0] = state_vector[3]
@@ -69,45 +77,42 @@ def _flux_from_state_z(state_vector):
     return flx
 
 
-def _multiply_with_left_eigenvectors_x(primitive_variables, state_vector):
-    '''Multiply state_vector with left eigenvectors
-    based on primitive_variables'''
+def _multiply_with_left_eigenvectors_x(primitive_variables, state_vector, config_claw):
+    '''Multiply state with left eigenvectors (first direction)'''
     return state_vector
 
 
-def _multiply_with_left_eigenvectors_y(primitive_variables, state_vector):
-    '''Multiply state_vector with left eigenvectors
-    based on primitive_variables'''
+def _multiply_with_left_eigenvectors_y(primitive_variables, state_vector, config_claw):
+    '''Multiply state with left eigenvectors (second direction)'''
     return state_vector
 
 
-def _multiply_with_left_eigenvectors_z(primitive_variables, state_vector):
-    '''Multiply state_vector with left eigenvectors
-    based on primitive_variables'''
+def _multiply_with_left_eigenvectors_z(primitive_variables, state_vector, config_claw):
+    '''Multiply state with left eigenvectors (third direction)'''
     return state_vector
 
 
-def _multiply_with_right_eigenvectors_x(primitive_variables, state_vector):
-    '''Multiply state_vector with right eigenvectors
-    based on primitive_variables'''
+def _multiply_with_right_eigenvectors_x(primitive_variables, state_vector, config_claw):
+    '''Multiply state with right eigenvectors (first direction)'''
     return state_vector
 
 
-def _multiply_with_right_eigenvectors_y(primitive_variables, state_vector):
-    '''Multiply state_vector with right eigenvectors
-    based on primitive_variables'''
+def _multiply_with_right_eigenvectors_y(primitive_variables, state_vector, config_claw):
+    '''Multiply state with right eigenvectors (second direction)'''
     return state_vector
 
 
-def _multiply_with_right_eigenvectors_z(primitive_variables, state_vector):
-    '''Multiply state_vector with right eigenvectors
-    based on primitive_variables'''
+def _multiply_with_right_eigenvectors_z(primitive_variables, state_vector, config_claw):
+    '''Multiply state with right eigenvectors (third direction)'''
     # When using CWENO, no need for characteristic decomposition
     return state_vector
 
 
-def _max_wave_speed_x(state_vector):
-    prim = _primitive_variables(state_vector)
+def _max_wave_speed_x(state_vector, config_claw):
+    '''Maximum wave speed (first direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = config_claw['sound_speed']
+    sound_speed_dust = config_claw['sound_speed_dust']
 
     max_gas = np.abs(prim[1]) + sound_speed
     max_dust = np.abs(prim[5]) + sound_speed_dust
@@ -115,8 +120,11 @@ def _max_wave_speed_x(state_vector):
     return np.maximum(max_gas, max_dust)
 
 
-def _max_wave_speed_y(state_vector):
-    prim = _primitive_variables(state_vector)
+def _max_wave_speed_y(state_vector, config_claw):
+    '''Maximum wave speed (second direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = config_claw['sound_speed']
+    sound_speed_dust = config_claw['sound_speed_dust']
 
     max_gas = np.abs(prim[2]) + sound_speed
     max_dust = np.abs(prim[6]) + sound_speed_dust
@@ -124,8 +132,11 @@ def _max_wave_speed_y(state_vector):
     return np.maximum(max_gas, max_dust)
 
 
-def _max_wave_speed_z(state_vector):
-    prim = _primitive_variables(state_vector)
+def _max_wave_speed_z(state_vector, config_claw):
+    '''Maximum wave speed (third direction)'''
+    prim = _primitive_variables(state_vector, config_claw)
+    sound_speed = config_claw['sound_speed']
+    sound_speed_dust = config_claw['sound_speed_dust']
 
     max_gas = np.abs(prim[3]) + sound_speed
     max_dust = np.abs(prim[7]) + sound_speed_dust
@@ -133,61 +144,70 @@ def _max_wave_speed_z(state_vector):
     return np.maximum(max_gas, max_dust)
 
 
-def flux_from_state(state, coords, time, dim):
+def flux_from_state(state, coords, time, dim, config_claw):
+    '''Flux from state'''
     if dim == 0:
-        return _flux_from_state_x(state)
+        return _flux_from_state_x(state, config_claw)
     # if dim == 1:
-    #     return _flux_from_state_y(state)
-    return _flux_from_state_z(state)
+    #     return _flux_from_state_y(state, config_claw)
+    return _flux_from_state_z(state, config_claw)
 
 
-def multiply_with_left_eigenvectors(prim, state, time, dim):
+def multiply_with_left_eigenvectors(prim, state, time, dim, config_claw):
+    '''Multiply state with left eigenvectors'''
     if dim == 0:
-        return _multiply_with_left_eigenvectors_x(prim, state)
+        return _multiply_with_left_eigenvectors_x(prim, state, config_claw)
     # if dim == 1:
-    #     return _multiply_with_left_eigenvectors_y(prim, state)
-    return _multiply_with_left_eigenvectors_z(prim, state)
+    #     return _multiply_with_left_eigenvectors_y(prim, state, config_claw)
+    return _multiply_with_left_eigenvectors_z(prim, state, config_claw)
 
 
-def multiply_with_right_eigenvectors(prim, state, time, dim):
+def multiply_with_right_eigenvectors(prim, state, time, dim, config_claw):
+    '''Multiply state with right eigenvectors'''
     if dim == 0:
-        return _multiply_with_right_eigenvectors_x(prim, state)
+        return _multiply_with_right_eigenvectors_x(prim, state, config_claw)
     # if dim == 1:
-    #     return _multiply_with_right_eigenvectors_y(prim, state)
-    return _multiply_with_right_eigenvectors_z(prim, state)
+    #     return _multiply_with_right_eigenvectors_y(prim, state, config_claw)
+    return _multiply_with_right_eigenvectors_z(prim, state, config_claw)
 
 
-def max_wave_speed(U, coords, time, dim):
+def max_wave_speed(state, coords, time, dim, config_claw):
+    '''Maximum wave speed'''
     if dim == 0:
-        return _max_wave_speed_x(U)
+        return _max_wave_speed_x(state, config_claw)
     # if dim == 1:
-    #     return _max_wave_speed_y(U)
-    return _max_wave_speed_z(U)
+    #     return _max_wave_speed_y(state, config_claw)
+    return _max_wave_speed_z(state, config_claw)
 
+def source_func(state, coords, time, config_claw):
+    '''Source function (right hand side on conservation law)'''
+    pressure_parameter = config_claw['pressure_parameter']
+    stokes = config_claw['stokes']
 
-def source_func(U, coords, time):
-    ret = np.zeros_like(U)
+    ret = np.zeros_like(state)
     z = coords[-1]
 
-    mu = U[4]/U[0]
+    mu = state[4]/state[0]
 
-    ret[1] = 2*pressure_parameter*U[0] + 2*U[2] + (U[5] - mu*U[1])/stokes
-    ret[2] = -0.5*U[1] + (U[6] - mu*U[2])/stokes
-    ret[3] = (U[7] - mu*U[3])/stokes
+    ret[1] = 2*pressure_parameter*state[0] + 2*state[2] + (state[5] - mu*state[1])/stokes
+    ret[2] = -0.5*state[1] + (state[6] - mu*state[2])/stokes
+    ret[3] = (state[7] - mu*state[3])/stokes
 
-    ret[5] = 2*U[6] - (U[5] - mu*U[1])/stokes
-    ret[6] = -0.5*U[5] - (U[6] - mu*U[2])/stokes
-    ret[7] = -(U[7] - mu*U[3])/stokes
+    ret[5] = 2*state[6]    - (state[5] - mu*state[1])/stokes
+    ret[6] = -0.5*state[5] - (state[6] - mu*state[2])/stokes
+    ret[7] =           - (state[7] - mu*state[3])/stokes
 
     for i in range(0, len(z)):
-        ret[3, ..., i] -= U[0, ..., i]*z[i]
-        ret[7, ..., i] -= U[4, ..., i]*z[i]
+        ret[3, ..., i] -= state[0, ..., i]*z[i]
+        ret[7, ..., i] -= state[4, ..., i]*z[i]
 
     return ret
 
 
-def allowed_state(state):
+def allowed_state(state, config_claw):
+    '''Physically allowed states'''
     return np.logical_and(state[0] > 0.0, state[4] > 0.0)
 
 
-jit_module(nopython=True, error_model="numpy")
+if boxset.user.use_numba is True:
+    jit_module(nopython=True, error_model="numpy")
